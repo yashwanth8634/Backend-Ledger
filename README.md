@@ -51,8 +51,8 @@ Register with:
 
 ```json
 {
-  "name": "Alex Example",
-  "email": "alex@example.com",
+  "name": "Koppula Yashwanth",
+  "email": "yash@gmail.com",
   "password": "a-long-password"
 }
 ```
@@ -61,7 +61,7 @@ Sign in with:
 
 ```json
 {
-  "email": "alex@example.com",
+  "email": "yash@gmail.com",
   "password": "a-long-password"
 }
 ```
