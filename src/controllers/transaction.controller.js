@@ -14,13 +14,20 @@ async function createTranscation(req, res) {
         return res.status(400).json({ error: "fromAccount, toAccount, amount, and idempotencyKey are required" });
     }
 
-    const fromUserAccount = await accountModel.findById({
-        _id: fromAccount
-    })
+    const fromUserAccount = await accountModel.findOne({
+        _id: fromAccount,
+        user: req.user._id
+    });
+
+    if (!fromUserAccount) {
+        return res.status(404).json({ error: "Source account not found" });
+    }
+
 
     const toUserAccount = await accountModel.findById({
         _id: toAccount
     })
+
 
     if(!fromUserAccount) {
         return res.status(400).json({ error: "from Account not found" });

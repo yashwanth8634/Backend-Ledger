@@ -20,8 +20,8 @@ app.use("/api/auth", authRouter);
 app.use("/api/accounts", accountRouter);
 app.use("/api/transactions", transcationRouter);
 
-app.get('/hi',(req,res)=>{
-    res.send('Hello World');
+app.get('/health',(req,res)=>{
+    res.send('Server is UP!!');
 })
 
 module.exports = app;

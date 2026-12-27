@@ -1,6 +1,6 @@
 const userModel = require('../models/user.model')
 const jwt = require("jsonwebtoken")
-const tokenBlackListedModel = require('../models/blacklist.model');
+const tokenBlackListedModel = require('../models/blackList.model');
 
 
 
