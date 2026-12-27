@@ -1,6 +1,8 @@
 # Backend Ledger
 
-This app lets users sign up, create accounts, check balances, and transfer money between accounts. It saves each transfer as money going out of one account and into another, so the balance can be calculated from those records.
+Banks keep records of money going into and out of accounts. This app uses the same basic idea: it records each transfer as money leaving one account and entering another, then calculates the balance from those records.
+
+**Ledger** means the list of money going into and out of an account. This app is a simple version of the way banks use account records to track balances.
 
 Users can also sign in as a system user to add starting funds to an account. The app can send emails when a user signs up or completes a transfer.
 
@@ -51,8 +53,8 @@ Register with:
 
 ```json
 {
-  "name": "Koppula Yashwanth",
-  "email": "yash@gmail.com",
+  "name": "Alex Example",
+  "email": "alex@example.com",
   "password": "a-long-password"
 }
 ```
@@ -61,7 +63,7 @@ Sign in with:
 
 ```json
 {
-  "email": "yash@gmail.com",
+  "email": "alex@example.com",
   "password": "a-long-password"
 }
 ```
