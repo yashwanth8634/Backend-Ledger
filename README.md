@@ -1,81 +1,53 @@
-# Backend Ledger API
+# Backend Ledger
 
-A Node.js and Express API for user authentication, account management, and account-to-account transfers. MongoDB stores users, accounts, transactions, and immutable debit/credit ledger entries. JWTs authenticate protected endpoints.
+This app lets users sign up, create accounts, check balances, and transfer money between accounts. It saves each transfer as money going out of one account and into another, so the balance can be calculated from those records.
 
-> **Production status:** This project is a backend starter, not a production-ready banking system. Review the implementation caveats below before exposing it to real users or financial data.
+Users can also sign in as a system user to add starting funds to an account. The app can send emails when a user signs up or completes a transfer.
 
-## Features
+## Getting started
 
-- User registration and login with bcrypt-hashed passwords.
-- JWT authentication, issued in a cookie and returned in the JSON response.
-- Logout that clears the cookie and records the token in a blacklist with a three-day TTL.
-- Protected account creation, account listing, and account balance lookup.
-- Transfers represented by a transaction and paired debit/credit ledger entries.
-- Idempotency keys for recognizing repeated transaction requests.
-- A system-user-only endpoint for creating initial funds.
-- Registration and successful-transaction email notifications through Gmail OAuth2.
-- MongoDB-backed models with timestamps; ledger entries reject update and delete operations through the model.
-
-## Requirements
-
-- Node.js and npm compatible with the versions in `package-lock.json`.
-- MongoDB. The transfer endpoints use MongoDB transactions, so the MongoDB deployment must support transactions (for local development, use a replica set rather than a standalone server).
-- Gmail OAuth2 credentials if you want email notifications.
-
-## Setup
-
-1. Install dependencies:
+1. Install the packages:
 
    ```bash
    npm install
    ```
 
-2. Create a `.env` file in the project root:
+2. Add a `.env` file to the project folder:
 
    ```dotenv
-   MONGODB_URI=mongodb://127.0.0.1:27017/backend-ledger?replicaSet=rs0
-   JWT_SECRET=replace-with-a-long-random-secret
-
-   EMAIL_USER=your-address@gmail.com
-   CLIENT_ID=your-google-oauth-client-id
-   CLIENT_SECRET=your-google-oauth-client-secret
-   REFRESH_TOKEN=your-google-oauth-refresh-token
+   MONGODB_URI=your-mongodb-connection-string
+   JWT_SECRET=your-secret
+   EMAIL_USER=your-email@gmail.com
+   CLIENT_ID=your-google-client-id
+   CLIENT_SECRET=your-google-client-secret
+   REFRESH_TOKEN=your-google-refresh-token
    ```
 
-   The MongoDB URI above assumes a local replica set named `rs0`. Replace it with your own connection string and replica-set configuration as needed. Keep `.env` out of version control and use your deployment platform's secret manager in production.
-
-3. Start the server:
+3. Start the app:
 
    ```bash
    npm run dev
    ```
 
-   Or start without nodemon:
-
-   ```bash
-   npm start
-   ```
-
-The server listens on port `3000`. MongoDB connection and email transport status are logged at startup.
+The app runs on port `3000`.
 
 ## API
 
-All request and response bodies use JSON unless otherwise noted. The server parses JSON, URL-encoded bodies, and cookies.
-
-### Authentication
-
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `POST` | `/api/auth/register` | Create a user, issue a JWT, and send a welcome email. |
-| `POST` | `/api/auth/login` | Validate credentials and issue a JWT. |
-| `POST` | `/api/auth/logout` | Clear the token cookie and blacklist the presented token. |
-
-#### Register
+Send JSON for request bodies. Protected routes need the login cookie or an `Authorization` header:
 
 ```http
-POST /api/auth/register
-Content-Type: application/json
+Authorization: Bearer <token>
 ```
+
+### Sign up and sign in
+
+| Method | Endpoint | What it does |
+| --- | --- | --- |
+| `POST` | `/api/auth/register` | Creates a user and sends a welcome email. |
+| `POST` | `/api/auth/login` | Checks the user's email and password and returns a token. |
+| `POST` | `/api/auth/logout` | Clears the login cookie and adds the token to the blacklist. |
+
+Register with:
 
 ```json
 {
@@ -85,14 +57,7 @@ Content-Type: application/json
 }
 ```
 
-On success, the response contains the new user's public fields and a `token`. The password is hashed before storage and is not selected by default from the database.
-
-#### Login
-
-```http
-POST /api/auth/login
-Content-Type: application/json
-```
+Sign in with:
 
 ```json
 {
@@ -101,39 +66,25 @@ Content-Type: application/json
 }
 ```
 
-The response contains the user's public fields and a JWT. The server also sets a `token` cookie. For protected requests, send either that cookie or this header:
-
-```http
-Authorization: Bearer <jwt>
-```
-
-If a client is not retaining cookies, copy the `token` from the login response and send it as a Bearer token on subsequent requests.
-
-#### Logout
-
-Send the current cookie or an `Authorization: Bearer <jwt>` header to `POST /api/auth/logout`. The token is stored in the blacklist; protected middleware rejects blacklisted tokens. Blacklist records have a three-day TTL and are removed asynchronously by MongoDB. The TTL cleans up old records; the middleware lookup is what rejects a blacklisted token.
+The password is saved as a hash. Login tokens expire after three days. When a user logs out, the token is saved in the blacklist. Protected routes check the blacklist, and MongoDB removes blacklist records after three days.
 
 ### Accounts
 
-All account endpoints require authentication.
+These routes need a logged-in user.
 
-| Method | Endpoint | Description |
+| Method | Endpoint | What it does |
 | --- | --- | --- |
-| `POST` | `/api/accounts/` | Create an active account for the authenticated user. |
-| `GET` | `/api/accounts/` | List accounts belonging to the authenticated user. |
-| `GET` | `/api/accounts/balance/:id` | Return the balance for an account owned by the authenticated user. |
+| `POST` | `/api/accounts/` | Creates an account for the logged-in user. |
+| `GET` | `/api/accounts/` | Lists the logged-in user's accounts. |
+| `GET` | `/api/accounts/balance/:id` | Shows an account's balance. |
 
-New accounts default to `ACTIVE` status and `INR` currency. A balance is calculated from the account's ledger entries as total credits minus total debits; it is not stored as a mutable account field.
+New accounts use `ACTIVE` status and `INR` currency. The balance is the total credits minus the total debits in that account's records.
 
-### Transactions
+### Transfers
 
 #### Transfer between accounts
 
-```http
-POST /api/transactions/
-Authorization: Bearer <jwt>
-Content-Type: application/json
-```
+`POST /api/transactions/` needs a logged-in user.
 
 ```json
 {
@@ -144,15 +95,11 @@ Content-Type: application/json
 }
 ```
 
-The handler checks that both accounts exist and are active, checks the source balance, and uses a MongoDB session to create a transaction with debit and credit ledger entries. Reusing an idempotency key returns a response based on the existing transaction's status instead of creating another transfer.
+The app checks that both accounts exist and are active, and that the source account has enough money. It saves the transfer and its two account records together. Send a unique `idempotencyKey` for each transfer request; reusing a key returns the result of the earlier request.
 
-#### Add initial funds
+#### Add starting funds
 
-```http
-POST /api/transactions/system/inital-funds
-Authorization: Bearer <system-user-jwt>
-Content-Type: application/json
-```
+`POST /api/transactions/system/inital-funds` is for a logged-in system user.
 
 ```json
 {
@@ -162,36 +109,28 @@ Content-Type: application/json
 }
 ```
 
-This endpoint is restricted to a user whose `systemUser` flag is true. It transfers funds from an account associated with that system user. The route is spelled `inital-funds` in the current implementation.
+The money comes from an account owned by the system user. The path is spelled `inital-funds` in the current app.
 
 ### Health check
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Response |
 | --- | --- | --- |
-| `GET` | `/hi` | Returns `Hello World`. |
+| `GET` | `/health` | `Server is UP!!` |
 
-## Data model overview
+## Status codes
 
-- **User:** Email, name, password hash, and a `systemUser` flag. Password and system-user fields are excluded from normal query results.
-- **Account:** Owner, status (`ACTIVE`, `CLOSED`, or `FROZEN`), and currency (defaults to `INR`).
-- **Transaction:** Source and destination account IDs, amount, status (`PENDING`, `COMPLETED`, `FAILED`, or `REVERSED`), and a unique idempotency key.
-- **Ledger entry:** Account, amount, transaction reference, and type (`DEBIT` or `CREDIT`). The model prevents updates and deletes through its configured Mongoose middleware.
-- **Blacklisted token:** JWT saved at logout, with a TTL index based on its creation time.
+| Code | Used for |
+| --- | --- |
+| `200` | Login, logout, account list, balance lookup, and a repeated transfer request. Logout also returns `200` when no token is sent. |
+| `201` | User registration, account creation, and a new transfer. |
+| `400` | Missing or invalid transfer details, inactive or missing transfer accounts, or not enough money. |
+| `401` | Missing, invalid, expired, or blacklisted token; invalid login details. |
+| `403` | Trying to see someone else's account balance or using the starting-funds route as a regular user. |
+| `404` | Account not found in the balance or starting-funds routes. |
+| `422` | Email is already registered. |
+| `500` | A server error while creating an account or processing a transfer. |
 
-## Errors and status codes
-
-Responses use endpoint-specific JSON shapes; there is not yet a shared error-response format. Common statuses include:
-
-- `201 Created` for successful registration, account creation, and transaction creation.
-- `200 OK` for successful login, logout, account listing, and balance lookup.
-- `400 Bad Request` for invalid or incomplete transaction input.
-- `401 Unauthorized` for missing, invalid, expired, or blacklisted tokens and invalid login credentials.
-- `403 Forbidden` for an account ownership check failure or a non-system user calling the system endpoint.
-- `404 Not Found` when an account cannot be found.
-- `422 Unprocessable Entity` when registering an email that already exists.
-- `500 Internal Server Error` for selected account and transaction failures.
-
-## Project structure
+## Project files
 
 ```text
 .
@@ -201,26 +140,21 @@ Responses use endpoint-specific JSON shapes; there is not yet a shared error-res
     ├── config/
     │   └── db.js
     ├── controllers/
+    │   ├── account.controller.js
+    │   ├── auth.controller.js
+    │   └── transaction.controller.js
     ├── middlewares/
+    │   └── auth.middleware.js
     ├── models/
+    │   ├── account.model.js
+    │   ├── blackList.model.js
+    │   ├── ledger.model.js
+    │   ├── transaction.model.js
+    │   └── user.model.js
     ├── routes/
+    │   ├── account.routes.js
+    │   ├── auth.routes.js
+    │   └── transcation.routes.js
     └── services/
         └── email.service.js
 ```
-
-## Scripts
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Run `server.js` with nodemon. |
-| `npm start` | Run `server.js` with Node.js. |
-| `npm test` | Not configured yet; the current script exits with “no test specified.” |
-
-## Implementation caveats before production
-
-- Transfer requests check account existence and status but do not verify that the authenticated user owns the source account. Add authorization checks before exposing transfers.
-- The transaction handlers call `findOneAndUpdate` on the created transaction document. Verify and correct this update path before relying on successful transfers.
-- The auth controller imports `../models/blacklist.model`, but the tracked file is named `blackList.model.js`. This casing mismatch can prevent the application from loading on case-sensitive filesystems.
-- The system-user endpoint has no setup or provisioning command in this repository. Provision the system user and its account through a trusted administrative process.
-- The server port is hard-coded to `3000`; cookie security options, CORS policy, rate limiting, and a centralized error format are not configured.
-- The `npm test` script is a placeholder. Add and run automated tests before deployment.
